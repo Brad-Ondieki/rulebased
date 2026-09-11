@@ -1,6 +1,6 @@
 import sqlite3
 
-conn = sqlite3.connect("database_tables_1.db")
+conn = sqlite3.connect("database_tables.db")
 cursor = conn.cursor()
 
 cursor.execute("""CREATE TABLE IF NOT EXISTS diseases_symptoms (
@@ -8,8 +8,9 @@ cursor.execute("""CREATE TABLE IF NOT EXISTS diseases_symptoms (
            id INTEGER PRIMARY KEY AUTOINCREMENT,
            disease TEXT,
            symptom TEXT,
-           weight INTEGER
+           weight INTEGER,
 
+           UNIQUE(disease, weight)
 )
 """)
 
@@ -226,13 +227,15 @@ for magonjwa in diagnosis_symptoms:
 
 
 
-cursor.executemany("INSERT INTO diseases_symptoms (disease, symptom, weight) VALUES (?,?,?)", disease_data)
+cursor.executemany("INSERT OR IGNORE INTO diseases_symptoms (disease, symptom, weight) VALUES (?,?,?)", disease_data)
 
 cursor.execute("""CREATE TABLE IF NOT EXISTS symptoms_synonym (
 
            id INTEGER PRIMARY KEY AUTOINCREMENT,
            symptom TEXT,
-           synonym TEXT
+           synonym TEXT,
+
+           UNIQUE(symptom, synonym)
 
 )
 """)
@@ -244,38 +247,44 @@ for symptoms in synonyms:
     for syno in synonym:
         symptom_data.append((symptoms, syno))
 
-cursor.executemany("INSERT INTO symptoms_synonym (symptom, synonym) VALUES (?,?)", symptom_data)
+cursor.executemany("INSERT OR IGNORE INTO symptoms_synonym (symptom, synonym) VALUES (?,?)", symptom_data)
 
 
 disease_only_list = []
 for diseases_only in diagnosis_symptoms:
     disease_only_list.append((diseases_only,))
 
+symptoms_set = set()
+
+for disease, symptoms in diagnosis_symptoms.items():
+    for symptom in symptoms:
+        symptoms_set.add(symptom)
+
 symptoms_only_list = []
-for diseasess, symptoms_only in diagnosis_symptoms.items():
-     for symptom_only in symptoms_only:
-          symptoms_only_list.append((symptom_only,))
+
+for symptom in symptoms_set:
+    symptoms_only_list.append((symptom,))
 
 
 
 cursor.execute("""CREATE TABLE IF NOT EXISTS disease_only (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    disease TEXT
+    disease TEXT UNIQUE
 )
 """)
 
-cursor.executemany("INSERT INTO disease_only (disease) VALUES(?)", disease_only_list)
+cursor.executemany("INSERT OR IGNORE INTO disease_only (disease) VALUES(?)", disease_only_list)
 
 
 cursor.execute("""CREATE TABLE IF NOT EXISTS symptoms_only (
        id INTEGER PRIMARY KEY AUTOINCREMENT,
-       symptom TEXT
+       symptom TEXT UNIQUE
 
 )
 """)
 
 
-cursor.executemany("INSERT INTO symptoms_only (symptom) VALUES(?)", symptoms_only_list)
+cursor.executemany("INSERT OR IGNORE INTO symptoms_only (symptom) VALUES(?)", symptoms_only_list)
 
 
 cursor.execute("SELECT id, disease FROM disease_only")
@@ -283,7 +292,7 @@ cursor.execute("SELECT id, disease FROM disease_only")
 disease_lookup = {}
 
 for disease_id, disease_name in cursor.fetchall():
-    disease_lookup[disease_name] = disease_id 
+    disease_lookup[disease_name] = disease_id
 
 cursor.execute("SELECT id, symptom FROM symptoms_only")
 
@@ -320,10 +329,12 @@ cursor.execute("""CREATE TABLE IF NOT EXISTS disease_symptom_combo (
           FOREIGN KEY(disease_id) REFERENCES disease(id),
           FOREIGN KEY(symptoms_id) REFERENCES symptom(id)
 
+          UNIQUE(disease_id, symptoms_id)
+
 )
 """)
 
-cursor.executemany("INSERT INTO disease_symptom_combo (disease_id, symptoms_id, weight) VALUES(?,?,?)", combo_data)
+cursor.executemany("INSERT OR IGNORE INTO disease_symptom_combo (disease_id, symptoms_id, weight) VALUES(?,?,?)", combo_data)
 
 reference_holder = []
 for reference in synonyms:
@@ -332,12 +343,12 @@ for reference in synonyms:
 cursor.execute("""CREATE TABLE IF NOT EXISTS synonym_part1 (
 
            id INTEGER PRIMARY KEY AUTOINCREMENT,
-           Reference TEXT
+           Reference TEXT UNIQUE
 
 )""")
 
 
-cursor.executemany("INSERT INTO synonym_part1 (Reference) VALUES (?)", reference_holder)
+cursor.executemany("INSERT OR IGNORE INTO synonym_part1 (Reference) VALUES (?)", reference_holder)
 
 refered_holder = []
 for refer, refered in synonyms.items():
@@ -347,11 +358,11 @@ for refer, refered in synonyms.items():
 cursor.execute("""CREATE TABLE IF NOT EXISTS synonym_part2(
 
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            Refered TEXT
+            Refered TEXT UNIQUE
 
 )""")
 
-cursor.executemany("INSERT INTO synonym_part2 (Refered) VALUES (?)", refered_holder)
+cursor.executemany("INSERT OR IGNORE INTO synonym_part2 (Refered) VALUES (?)", refered_holder)
 
 cursor.execute("""CREATE TABLE IF NOT EXISTS part1_part2 (
 
@@ -361,6 +372,9 @@ cursor.execute("""CREATE TABLE IF NOT EXISTS part1_part2 (
 
          FOREIGN KEY(reference_id) REFERENCES Reference(id)
          FOREIGN KEY(refered_id)  REFERENCES Refered(id)
+
+         UNIQUE(reference_id, refered_id)
+
 )""")
 
 
@@ -393,7 +407,7 @@ for res_diagnosis in synonyms:
                  (ref_id, red_id)
                )
 
-cursor.executemany("INSERT INTO part1_part2 (reference_id, refered_id) VALUES (?,?)", combo_list_synonyms)
+cursor.executemany("INSERT OR IGNORE INTO part1_part2 (reference_id, refered_id) VALUES (?,?)", combo_list_synonyms)
 
 conn.commit()
 conn.close()
